@@ -60,3 +60,62 @@ Generated data (git-ignored):
 | First `get_spark()` is slow or fails | It downloads jars from Maven Central; check your network or proxy |
 | `ModuleNotFoundError: masar` | Run commands through `make` or set `PYTHONPATH=src` |
 | Port 9092 already in use | Stop the other Kafka, or `make kafka-down` |
+
+---
+
+# Masar Lakehouse Capstone
+
+## Author
+
+Abdulaziz Faiz Alotaibi
+
+## Project Overview
+
+An end-to-end data engineering pipeline using Apache Spark,
+Delta Lake, dbt and Great Expectations.
+
+## Architecture
+
+Raw Data -> Bronze -> Silver -> Gold -> ML Training Set
+
+- Bronze: Raw ingestion with lineage metadata.
+- Silver: Data cleaning, transformation and quality validation.
+- Gold: Historical demand feature engineering.
+- Consumer: Training dataset without raw PII columns.
+
+## Design Choice
+
+I used previous-hour demand instead of current-hour demand
+to reduce temporal data leakage in the training dataset.
+
+Bronze ingestion is skipped when the existing Delta table
+is detected to prevent duplicate ingestion.
+
+## Results
+
+- Bronze trips: 48,200
+- Bronze drivers: 1,850
+- Bronze GPS pings: 120,000
+- Silver trips: 44,371
+- Gold features: 44,371
+- Training set: 44,371
+- dbt tests: 5/5 passed
+- Quality checks: 7/7 passed
+- Temporal leakage mismatches: 0
+
+## Run the Pipeline
+
+    make setup
+    source .venv/bin/activate
+    make data
+    make dbt-deps
+    make pipeline
+
+## Verification
+
+    PYTHONPATH=src python -m masar.delta.time_travel
+    PYTHONPATH=src python -m masar.serve.leakage_drill
+
+## Future Improvements
+
+Automated quarantine, monitoring and additional Gold marts.
