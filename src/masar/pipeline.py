@@ -1,26 +1,39 @@
-"""Capstone step 6: run the whole pipeline with `make pipeline`.
-
-Fill in each TODO using what you built in the tutorials. Stop on the first failure.
-"""
-import subprocess
+import os
 import sys
+import subprocess
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
 
-def run(cmd):
-    print("+", " ".join(cmd))
-    if subprocess.run(cmd).returncode != 0:
-        sys.exit(1)
+def run(cmd, cwd=ROOT):
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(ROOT / "src")
+    env["MASAR_HOME"] = str(ROOT)
+    print("RUN:", " ".join(cmd), flush=True)
+    subprocess.run(cmd, cwd=cwd, env=env, check=True)
 
+def module(name):
+    run([sys.executable, "-m", name])
 
 def main():
-    # TODO 1: land bronze (masar.ingest.land_bronze)
-    # TODO 2: register bronze tables (masar.register)
-    # TODO 3: dbt build for silver (cd dbt/masar && dbt build)
-    # TODO 4: build one gold mart
-    # TODO 5: build the consumer table (BI-safe view or training set)
-    # TODO 6: print row counts per layer
-    raise NotImplementedError("Complete the TODOs")
+    if not (ROOT / "lakehouse/bronze/trips/_delta_log").exists():
+        module("masar.ingest.land_bronze")
+    else:
+        print("Bronze already exists; skipping landing")
 
+    module("masar.register")
+
+    run(["dbt", "run"], ROOT / "dbt/masar")
+    run(["dbt", "test"], ROOT / "dbt/masar")
+
+    module("masar.quality.gate")
+    module("masar.delta.enforce_silver")
+    module("masar.delta.break_it")
+    module("masar.delta.evolve_demo")
+    module("masar.transform.build_gold")
+    module("masar.serve.training_join")
+
+    print("PIPELINE COMPLETED SUCCESSFULLY")
 
 if __name__ == "__main__":
     main()
